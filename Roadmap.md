@@ -658,3 +658,16 @@ Implement Phase 1 only after presenting the plan, then test it and report the re
 Finally, stop and wait for my explicit approval before proceeding.
 
 **Remember: Build OpsPilot as a real, evidence-driven Agentic AI IT Operations product—not merely a chatbot demo.**
+
+---
+
+# Amendments
+
+1. Build a minimal knowledge base before Phase 5.
+2. Add basic approver authentication in Phase 4.
+3. Fault injection must not reveal the fault name in logs, metrics or APIs visible to agents.
+4. If remediation is impossible through allowlisted endpoints, mark the incident `REQUIRES_HUMAN_REVIEW`.
+5. Evaluate three systems: single LLM call, single agent with tools, and multi-agent.
+6. Start with 5 fault scenarios. Add others only after these pass.
+7. Merge the Knowledge Retrieval and Historical Incident agents. Use an LLM only where judgment is needed.
+8. After Phase 8, add verified operator feedback as incident memory, disabled during the main benchmark.
