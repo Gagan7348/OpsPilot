@@ -3,6 +3,9 @@
 from contextlib import asynccontextmanager
 import json
 import logging
+from logging.handlers import RotatingFileHandler
+import os
+from pathlib import Path
 import sys
 import time
 from datetime import datetime, timezone
@@ -40,10 +43,23 @@ class JsonFormatter(logging.Formatter):
 def _configure_logging(level: str) -> None:
     root = logging.getLogger()
     root.setLevel(getattr(logging, level.upper(), logging.INFO))
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter())
+    formatter = JsonFormatter()
+
+    stream_handler = logging.StreamHandler(sys.stdout)
+    stream_handler.setFormatter(formatter)
+
     root.handlers.clear()
-    root.addHandler(handler)
+    root.addHandler(stream_handler)
+
+    log_path = os.getenv("PAYMENT_LOG_PATH", "/var/log/payment-service/app.log")
+    log_dir = Path(log_path).parent
+    if log_dir.exists() or os.getenv("ENABLE_FILE_LOGGING", "false").lower() == "true":
+        log_dir.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            log_path, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
+        )
+        file_handler.setFormatter(formatter)
+        root.addHandler(file_handler)
 
 
 settings = get_payment_settings()

@@ -23,3 +23,10 @@
 - [x] Implement authenticated, test-only `/_internal/faults/trigger` and `/_internal/faults/reset` (refused if `FAULT_ADMIN_TOKEN` is empty; excluded from access logs and metrics)
 - [x] Add `scripts/load_payments.py` load generator
 - [x] Add and run `tests/test_payment_service.py` (including 3x trigger/failure/reset/recovery cycle against real PostgreSQL)
+
+## Phase 3 – Diagnostic Tools and Operational Data Collection
+- [x] Define structured `ToolResult` contract (`opspilot/tools/base.py`) with `status`, `timestamp`, `source`, `evidence_id`, timeouts, and size limits
+- [x] Add idempotent read-only PostgreSQL user script (`scripts/setup_readonly_db.py`) with `pg_read_all_stats` and no write access
+- [x] Mount shared `payment_logs` volume read-only into `backend` (no Docker socket, no `FAULT_ADMIN_TOKEN`)
+- [x] Implement read-only tools: `logs.py`, `metrics.py` (allowlisted queries), `health.py` (allowlisted services), `database.py`, `incidents.py`
+- [x] Add and run `tests/test_tools.py` (unit + integration tests in healthy, faulty, timeout, and error states)
