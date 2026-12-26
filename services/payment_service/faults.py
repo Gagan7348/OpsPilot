@@ -30,14 +30,14 @@ def _verify_fault_admin(x_fault_admin_token: str | None) -> None:
 def trigger_pool_exhaustion(
     x_fault_admin_token: str | None = Header(default=None, alias="X-Fault-Admin-Token"),
 ) -> dict[str, str]:
-    """Hold all pool connections open to reproduce connection pool exhaustion."""
+    """Hold all pool connections open via engine.connect() to reproduce pool exhaustion."""
     _verify_fault_admin(x_fault_admin_token)
     settings = get_payment_settings()
     target = settings.payment_pool_size + settings.payment_max_overflow
 
     with _lock:
         while len(_held_connections) < target:
-            conn = engine.raw_connection()
+            conn = engine.connect()
             _held_connections.append(conn)
 
     return {"status": "applied"}

@@ -29,14 +29,25 @@ def check_db_diagnostics(
             max_conn = conn.execute(text("SHOW max_connections")).scalar_one()
             rows = conn.execute(
                 text(
-                    "SELECT state, COUNT(*) AS cnt "
+                    "SELECT pid, backend_start, state "
                     "FROM pg_stat_activity "
                     "WHERE datname = current_database() "
-                    "GROUP BY state"
-                )
+                    "AND application_name = :app_name"
+                ),
+                {"app_name": "opspilot-payment-service"},
             ).fetchall()
-            states = {str(r[0] or "unknown"): int(r[1]) for r in rows}
-            total_connections = sum(states.values())
+            sessions = [
+                {
+                    "pid": int(r[0]),
+                    "backend_start": r[1].isoformat() if r[1] else "",
+                    "state": str(r[2] or "unknown"),
+                }
+                for r in rows
+            ]
+            states: dict[str, int] = {}
+            for s in sessions:
+                states[s["state"]] = states.get(s["state"], 0) + 1
+            total_connections = len(sessions)
 
         return ToolResult(
             tool_name="check_db_diagnostics",
@@ -47,6 +58,7 @@ def check_db_diagnostics(
                 "max_connections": int(max_conn),
                 "total_connections": total_connections,
                 "connections_by_state": states,
+                "sessions": sessions,
             },
         )
     except OperationalError as exc:

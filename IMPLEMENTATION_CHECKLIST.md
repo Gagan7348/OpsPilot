@@ -30,3 +30,11 @@
 - [x] Mount shared `payment_logs` volume read-only into `backend` (no Docker socket, no `FAULT_ADMIN_TOKEN`)
 - [x] Implement read-only tools: `logs.py`, `metrics.py` (allowlisted queries), `health.py` (allowlisted services), `database.py`, `incidents.py`
 - [x] Add and run `tests/test_tools.py` (unit + integration tests in healthy, faulty, timeout, and error states)
+
+## Phase 4 – First Complete End-to-End Incident Workflow
+- [x] Add `POST /admin/remediate/recycle-pool` in `services/payment_service/admin.py` with `REMEDIATION_ADMIN_TOKEN`, pool event tracking (`checkout`/`checkin`/`invalidate`), `max_age_seconds` server setting, and `application_name`
+- [x] Update `check_db_diagnostics()` to return `pid` and `backend_start` for `opspilot-payment-service` sessions
+- [x] Add `InvestigationRecord`, `ApprovalRecord`, and `REJECTED` status to `opspilot/db/models.py`
+- [x] Implement single-call Groq investigator (`opspilot/investigator/service.py`) with strict `evidence_id` validation and safe error/timeout fallback
+- [x] Implement `/incidents` workflow API (`opspilot/api/incidents.py`) with server-side approver auth, atomic approval claim, strict state machine, and post-execution verification
+- [x] Add and run `tests/test_workflow.py` (18/18 tests passing)

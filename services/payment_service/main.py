@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError, TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 
+from services.payment_service.admin import router as admin_router
 from services.payment_service.config import get_payment_settings
 from services.payment_service.db import Payment, get_payment_db, init_payment_db
 from services.payment_service.faults import router as faults_router
@@ -76,6 +77,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="OpsPilot Payment Service", version="0.1.0", lifespan=lifespan)
 app.include_router(faults_router)
+app.include_router(admin_router)
 
 
 @app.middleware("http")

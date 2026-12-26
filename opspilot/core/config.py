@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     groq_timeout_seconds: int = 30
     groq_max_retries: int = 2
 
+    payment_service_url: str = "http://127.0.0.1:8001"
+    remediation_admin_token: str = ""
+    approver_tokens: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -11,14 +11,25 @@ class SecretRedactingFilter(logging.Filter):
     """Redact sensitive environment values from log records."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        api_key = os.getenv("GROQ_API_KEY", "")
-        if api_key and isinstance(record.msg, str) and api_key in record.msg:
-            record.msg = record.msg.replace(api_key, "[REDACTED]")
-        if api_key and record.args:
-            record.args = tuple(
-                arg.replace(api_key, "[REDACTED]") if isinstance(arg, str) else arg
-                for arg in record.args
-            )
+        secrets = [
+            os.getenv("GROQ_API_KEY", ""),
+            os.getenv("REMEDIATION_ADMIN_TOKEN", ""),
+        ]
+        for pair in os.getenv("APPROVER_TOKENS", "").split(","):
+            tok = pair.split(":", 1)[0].strip()
+            if tok:
+                secrets.append(tok)
+
+        for secret in secrets:
+            if not secret:
+                continue
+            if isinstance(record.msg, str) and secret in record.msg:
+                record.msg = record.msg.replace(secret, "[REDACTED]")
+            if record.args:
+                record.args = tuple(
+                    arg.replace(secret, "[REDACTED]") if isinstance(arg, str) else arg
+                    for arg in record.args
+                )
         return True
 
 

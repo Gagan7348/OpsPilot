@@ -5,6 +5,7 @@ import logging
 from fastapi import FastAPI
 
 from opspilot.api.health import router as health_router
+from opspilot.api.incidents import router as incidents_router
 from opspilot.core.config import get_settings
 from opspilot.core.logging import configure_logging
 from opspilot.db.session import init_db
@@ -28,3 +29,4 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(health_router)
+app.include_router(incidents_router)
