@@ -1,10 +1,68 @@
 services:
+  postgres:
+    image: postgres:16.6-alpine
+    environment:
+      - POSTGRES_USER=opspilot
+      - POSTGRES_PASSWORD=opspilot
+      - POSTGRES_DB=payments
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opspilot -d payments"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.payment
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      - APP_ENV=development
+      - LOG_LEVEL=INFO
+      - PAYMENT_DATABASE_URL=postgresql+psycopg2://opspilot:opspilot@postgres:5432/payments
+      - PAYMENT_POOL_SIZE=${PAYMENT_POOL_SIZE:-2}
+      - PAYMENT_MAX_OVERFLOW=${PAYMENT_MAX_OVERFLOW:-0}
+      - PAYMENT_POOL_TIMEOUT=${PAYMENT_POOL_TIMEOUT:-2}
+      - ENABLE_FAULT_INJECTION=${ENABLE_FAULT_INJECTION:-true}
+      - FAULT_ADMIN_TOKEN=${FAULT_ADMIN_TOKEN:-dev-fault-token}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      payment-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   backend:
     build:
       context: .
       dockerfile: Dockerfile.backend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - APP_ENV=development
       - LOG_LEVEL=INFO
@@ -22,7 +80,7 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     environment:
       - BACKEND_URL=http://backend:8000
     depends_on:
@@ -34,3 +92,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+volumes:
+  postgres_data:

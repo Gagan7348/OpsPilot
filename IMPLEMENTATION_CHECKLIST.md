@@ -16,4 +16,10 @@
 - [x] Verify `docker compose up --build` and container health statuses
 
 ## Phase 2 – Build the Real Test Environment
-- [ ] Not started (awaiting explicit approval)
+- [x] Add `postgres:16.6-alpine`, `payment-service`, and `prometheus:v2.55.1` to `docker-compose.yml` (ports bound to `127.0.0.1`, slim health checks)
+- [x] Implement `services/payment_service/` with configurable small SQLAlchemy pool (`pool_size=2`, `max_overflow=0`, `pool_timeout=2`)
+- [x] Return `503` on pool timeout and log real SQLAlchemy error
+- [x] Expose Prometheus metrics (`/metrics`) with `max(0, pool.overflow())`
+- [x] Implement authenticated, test-only `/_internal/faults/trigger` and `/_internal/faults/reset` (refused if `FAULT_ADMIN_TOKEN` is empty; excluded from access logs and metrics)
+- [x] Add `scripts/load_payments.py` load generator
+- [x] Add and run `tests/test_payment_service.py` (including 3x trigger/failure/reset/recovery cycle against real PostgreSQL)
