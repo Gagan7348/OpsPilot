@@ -5,9 +5,10 @@ import json
 import logging
 from uuid import uuid4
 import httpx
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import text
+from sqlalchemy import or_, text
 from sqlalchemy.orm import Session
 
 from opspilot.core.config import get_settings
@@ -20,6 +21,11 @@ from opspilot.db.models import (
 )
 from opspilot.db.session import get_db
 from opspilot.investigator.service import investigate_incident
+from opspilot.remediation.registry import (
+    RemediationValidationError,
+    execute_remediation_action,
+    validate_remediation_request,
+)
 from opspilot.tools.database import check_db_diagnostics
 from opspilot.tools.health import check_service_health
 from opspilot.tools.metrics import query_prometheus_metrics
@@ -221,18 +227,26 @@ def execute_remediation(incident_key: str, db: Session = Depends(get_db)) -> dic
     _transition(db, incident, IncidentStatus.REMEDIATING)
     db.commit()
 
-    settings = get_settings()
+    approval = (
+        db.query(ApprovalRecord)
+        .filter_by(incident_id=incident.id, decision="APPROVED", executed=1)
+        .order_by(ApprovalRecord.id.desc())
+        .first()
+    )
+    action_name = approval.action_name if approval else ""
+
     try:
-        resp = httpx.post(
-            f"{settings.payment_service_url.rstrip('/')}/admin/remediate/recycle-pool",
-            headers={"X-Remediation-Token": settings.remediation_admin_token},
-            timeout=10.0,
-        )
-        resp.raise_for_status()
+        validate_remediation_request(action_name=action_name)
+        remediation_data = execute_remediation_action(action_name=action_name)
         _transition(db, incident, IncidentStatus.VERIFYING)
-        _record_audit(db, incident.id, "REMEDIATION_EXECUTED", "system", resp.json())
+        _record_audit(db, incident.id, "REMEDIATION_EXECUTED", "system", remediation_data)
         db.commit()
-        return {"incident_key": incident_key, "status": incident.status.value, "remediation": resp.json()}
+        return {"incident_key": incident_key, "status": incident.status.value, "remediation": remediation_data}
+    except RemediationValidationError as exc:
+        _transition(db, incident, IncidentStatus.FAILED)
+        _record_audit(db, incident.id, "REMEDIATION_BLOCKED", "system", {"error": str(exc)})
+        db.commit()
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except httpx.TimeoutException as exc:
         _transition(db, incident, IncidentStatus.FAILED)
         _record_audit(db, incident.id, "REMEDIATION_TIMEOUT", "system", {"error": str(exc)})
@@ -313,6 +327,118 @@ def verify_remediation(incident_key: str, db: Session = Depends(get_db)) -> dict
     return {"incident_key": incident_key, "status": incident.status.value, "resolved": all_passed}
 
 
+def _safe_json_loads(raw: str | None, default):
+    if not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return default
+
+
+def _build_timeline(incident: Incident) -> list[dict]:
+    items: list[dict] = []
+    for e in incident.audit_events:
+        items.append(
+            {
+                "kind": "audit",
+                "event_type": e.event_type,
+                "actor": e.actor,
+                "details": _safe_json_loads(e.details, {}),
+                "created_at": e.created_at.isoformat(),
+            }
+        )
+    for inv in incident.investigations:
+        items.append(
+            {
+                "kind": "investigation",
+                "event_type": f"INVESTIGATION_{inv.status}",
+                "actor": "investigator",
+                "details": {
+                    "root_cause": inv.root_cause,
+                    "confidence": inv.confidence,
+                    "recommended_action": inv.recommended_action,
+                    "cited_evidence_ids": _safe_json_loads(inv.evidence_ids, []),
+                    "summary": inv.summary,
+                },
+                "created_at": inv.created_at.isoformat(),
+            }
+        )
+    for app in incident.approvals:
+        items.append(
+            {
+                "kind": "approval",
+                "event_type": f"APPROVAL_{app.decision}",
+                "actor": app.approver_id,
+                "details": {
+                    "action_name": app.action_name,
+                    "decision": app.decision,
+                    "executed": bool(app.executed),
+                },
+                "created_at": app.created_at.isoformat(),
+            }
+        )
+    items.sort(key=lambda x: x["created_at"])
+    return items
+
+
+@router.get("")
+def list_incidents(
+    status_filter: str | None = Query(default=None, alias="status"),
+    severity: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> dict:
+    query = db.query(Incident)
+    if status_filter:
+        try:
+            parsed_status = IncidentStatus(status_filter.strip().upper())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid status filter: {status_filter}",
+            ) from exc
+        query = query.filter(Incident.status == parsed_status)
+    if severity:
+        query = query.filter(Incident.severity == severity.strip().upper())
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Incident.incident_key.ilike(pattern),
+                Incident.title.ilike(pattern),
+                Incident.description.ilike(pattern),
+            )
+        )
+
+    total = query.count()
+    rows = (
+        query.order_by(Incident.created_at.desc(), Incident.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "incidents": [
+            {
+                "incident_key": r.incident_key,
+                "title": r.title,
+                "description": r.description,
+                "severity": r.severity,
+                "status": r.status.value,
+                "created_at": r.created_at.isoformat(),
+                "updated_at": r.updated_at.isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
 @router.get("/{incident_key}")
 def get_incident(incident_key: str, db: Session = Depends(get_db)) -> dict:
     incident = db.query(Incident).filter_by(incident_key=incident_key).first()
@@ -321,14 +447,161 @@ def get_incident(incident_key: str, db: Session = Depends(get_db)) -> dict:
     return {
         "incident_key": incident.incident_key,
         "title": incident.title,
+        "description": incident.description,
+        "severity": incident.severity,
         "status": incident.status.value,
+        "created_at": incident.created_at.isoformat(),
+        "updated_at": incident.updated_at.isoformat(),
         "audit_events": [
             {
                 "event_type": e.event_type,
                 "actor": e.actor,
-                "details": json.loads(e.details),
+                "details": _safe_json_loads(e.details, {}),
                 "created_at": e.created_at.isoformat(),
             }
-            for e in incident.audit_events
+            for e in sorted(incident.audit_events, key=lambda x: (x.created_at, x.id))
+        ],
+        "investigations": [
+            {
+                "root_cause": inv.root_cause,
+                "confidence": inv.confidence,
+                "recommended_action": inv.recommended_action,
+                "status": inv.status,
+                "cited_evidence_ids": _safe_json_loads(inv.evidence_ids, []),
+                "summary": inv.summary,
+                "created_at": inv.created_at.isoformat(),
+            }
+            for inv in sorted(incident.investigations, key=lambda x: (x.created_at, x.id))
+        ],
+        "approvals": [
+            {
+                "action_name": app.action_name,
+                "approver_id": app.approver_id,
+                "decision": app.decision,
+                "executed": bool(app.executed),
+                "created_at": app.created_at.isoformat(),
+            }
+            for app in sorted(incident.approvals, key=lambda x: (x.created_at, x.id))
+        ],
+        "timeline": _build_timeline(incident),
+    }
+
+
+@router.get("/{incident_key}/audit")
+def get_incident_audit(
+    incident_key: str,
+    event_type: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    incident = db.query(Incident).filter_by(incident_key=incident_key).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    events = incident.audit_events
+    if event_type:
+        wanted = event_type.strip().upper()
+        events = [e for e in events if e.event_type.upper() == wanted]
+    events = sorted(events, key=lambda x: (x.created_at, x.id))
+    return {
+        "incident_key": incident.incident_key,
+        "count": len(events),
+        "events": [
+            {
+                "event_type": e.event_type,
+                "actor": e.actor,
+                "details": _safe_json_loads(e.details, {}),
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in events
         ],
     }
+
+
+@router.get("/{incident_key}/report")
+def get_incident_report(
+    incident_key: str,
+    format: str = Query(default="json", pattern="^(json|markdown)$"),
+    db: Session = Depends(get_db),
+):
+    incident = db.query(Incident).filter_by(incident_key=incident_key).first()
+    if not incident:
+        raise HTTPException(status_code=404, detail="Incident not found")
+
+    timeline = _build_timeline(incident)
+    latest_inv = (
+        sorted(incident.investigations, key=lambda x: (x.created_at, x.id))[-1]
+        if incident.investigations
+        else None
+    )
+    latest_app = (
+        sorted(incident.approvals, key=lambda x: (x.created_at, x.id))[-1]
+        if incident.approvals
+        else None
+    )
+
+    report_data = {
+        "incident_key": incident.incident_key,
+        "title": incident.title,
+        "description": incident.description,
+        "severity": incident.severity,
+        "status": incident.status.value,
+        "created_at": incident.created_at.isoformat(),
+        "updated_at": incident.updated_at.isoformat(),
+        "latest_investigation": (
+            {
+                "root_cause": latest_inv.root_cause,
+                "confidence": latest_inv.confidence,
+                "recommended_action": latest_inv.recommended_action,
+                "status": latest_inv.status,
+                "cited_evidence_ids": _safe_json_loads(latest_inv.evidence_ids, []),
+                "summary": latest_inv.summary,
+            }
+            if latest_inv
+            else None
+        ),
+        "latest_approval": (
+            {
+                "action_name": latest_app.action_name,
+                "approver_id": latest_app.approver_id,
+                "decision": latest_app.decision,
+                "executed": bool(latest_app.executed),
+            }
+            if latest_app
+            else None
+        ),
+        "timeline": timeline,
+    }
+
+    if format == "markdown":
+        lines = [
+            f"# Incident Report: {incident.incident_key}",
+            "",
+            f"- **Title:** {incident.title}",
+            f"- **Severity:** {incident.severity}",
+            f"- **Status:** {incident.status.value}",
+            f"- **Created:** {incident.created_at.isoformat()}",
+            f"- **Updated:** {incident.updated_at.isoformat()}",
+            "",
+            "## Description",
+            incident.description,
+            "",
+            "## Latest Investigation",
+        ]
+        if latest_inv:
+            lines.extend(
+                [
+                    f"- **Root Cause:** {latest_inv.root_cause}",
+                    f"- **Confidence:** {latest_inv.confidence}",
+                    f"- **Recommended Action:** {latest_inv.recommended_action}",
+                    f"- **Summary:** {latest_inv.summary}",
+                ]
+            )
+        else:
+            lines.append("No investigation recorded yet.")
+        lines.extend(["", "## Timeline"])
+        for item in timeline:
+            lines.append(
+                f"- `{item['created_at']}` [{item['kind']}] **{item['event_type']}** by `{item['actor']}`"
+            )
+        return PlainTextResponse("\n".join(lines), media_type="text/markdown")
+
+    return report_data

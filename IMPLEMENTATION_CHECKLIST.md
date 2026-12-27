@@ -38,3 +38,24 @@
 - [x] Implement single-call Groq investigator (`opspilot/investigator/service.py`) with strict `evidence_id` validation and safe error/timeout fallback
 - [x] Implement `/incidents` workflow API (`opspilot/api/incidents.py`) with server-side approver auth, atomic approval claim, strict state machine, and post-execution verification
 - [x] Add and run `tests/test_workflow.py` (18/18 tests passing)
+
+## Phase 5 – Groq and LangGraph Multi-Agent Architecture
+- [x] Add pinned `langgraph==0.2.60` dependency to `requirements.txt`
+- [x] Define shared `InvestigationState` and deterministic step/audit helpers (`opspilot/agents/state.py`, `opspilot/agents/audit.py`)
+- [x] Implement specialized agent nodes in `opspilot/agents/nodes.py` (Incident Understanding, Orchestrator, Log Analysis, Monitoring, Database Diagnostic, Knowledge Retrieval stub, Historical Incident, Root Cause Analysis, Remediation Planning)
+- [x] Compile LangGraph `StateGraph` in `opspilot/agents/graph.py` with conditional short-circuiting and fallback runner
+- [x] Wire `opspilot/investigator/service.py` to delegate to `run_investigation_graph` while keeping `/incidents` API contract compatible
+- [x] Add and run `tests/test_agents.py` (unit tests for graph routing, step limit, evidence validation, remediation planning safety)
+
+## Phase 6 – Secure Remediation and Human Approval
+- [x] Create allowlisted `RemediationAction` registry (`opspilot/remediation/registry.py`) with strict version, parameter (`extra="forbid"`), and target-environment validation
+- [x] Enforce backend production-target blocking (`production`/`prod` and any non-`development`/`test` env rejected)
+- [x] Wire `opspilot/api/incidents.py` `/execute` route to validate and execute via the registry
+- [x] Add and run `tests/test_remediation.py` (allowlist, version, parameter, and environment blocking tests)
+
+## Phase 7 – Incident Management and Audit Trail
+- [x] Add `GET /incidents` with search (`q`), `status`/`severity` filters, and pagination
+- [x] Enrich `GET /incidents/{incident_key}` with `investigations`, `approvals`, and sorted `timeline`
+- [x] Add `GET /incidents/{incident_key}/audit` and global `GET /audit` (`opspilot/api/audit.py`)
+- [x] Add `GET /incidents/{incident_key}/report` supporting `json` and `markdown` export
+- [x] Add and run `tests/test_incident_management.py` and update `API_DOCUMENTATION.md`

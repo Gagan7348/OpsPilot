@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import logging
 from fastapi import FastAPI
 
+from opspilot.api.audit import router as audit_router
 from opspilot.api.health import router as health_router
 from opspilot.api.incidents import router as incidents_router
 from opspilot.core.config import get_settings
@@ -30,3 +31,4 @@ app = FastAPI(
 )
 app.include_router(health_router)
 app.include_router(incidents_router)
+app.include_router(audit_router)
