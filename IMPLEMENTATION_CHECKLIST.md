@@ -39,7 +39,9 @@
 - [x] Implement `/incidents` workflow API (`opspilot/api/incidents.py`) with server-side approver auth, atomic approval claim, strict state machine, and post-execution verification
 - [x] Add and run `tests/test_workflow.py` (18/18 tests passing)
 
-## Phase 5 – Groq and LangGraph Multi-Agent Architecture
+## Notes
+- Live end-to-end verification (`approve` -> `execute` -> `verify` -> `RESOLVED`) is still pending.
+- The real root cause of orphaned PostgreSQL connections in `payment-service` is unproven (mitigated via `_all_conns` tracking).
 - [x] Add pinned `langgraph==0.2.60` dependency to `requirements.txt`
 - [x] Define shared `InvestigationState` and deterministic step/audit helpers (`opspilot/agents/state.py`, `opspilot/agents/audit.py`)
 - [x] Implement specialized agent nodes in `opspilot/agents/nodes.py` (Incident Understanding, Orchestrator, Log Analysis, Monitoring, Database Diagnostic, Knowledge Retrieval stub, Historical Incident, Root Cause Analysis, Remediation Planning)
