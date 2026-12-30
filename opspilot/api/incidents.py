@@ -201,7 +201,12 @@ def approve_or_reject(
 
 
 @router.post("/{incident_key}/execute")
-def execute_remediation(incident_key: str, db: Session = Depends(get_db)) -> dict:
+def execute_remediation(
+    incident_key: str,
+    x_approver_token: str | None = Header(default=None, alias="X-Approver-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    _authenticate_approver(x_approver_token)
     incident = db.query(Incident).filter_by(incident_key=incident_key).first()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -260,7 +265,12 @@ def execute_remediation(incident_key: str, db: Session = Depends(get_db)) -> dic
 
 
 @router.post("/{incident_key}/verify")
-def verify_remediation(incident_key: str, db: Session = Depends(get_db)) -> dict:
+def verify_remediation(
+    incident_key: str,
+    x_approver_token: str | None = Header(default=None, alias="X-Approver-Token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    _authenticate_approver(x_approver_token)
     incident = db.query(Incident).filter_by(incident_key=incident_key).first()
     if not incident:
         raise HTTPException(status_code=404, detail="Incident not found")

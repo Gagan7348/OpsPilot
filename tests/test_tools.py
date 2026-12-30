@@ -48,6 +48,28 @@ def test_logs_untrusted_masking_truncation_malformed_and_rotation(tmp_path):
     assert err_res.data["total_errors"] == 1
 
 
+def test_logs_reads_newest_entries_when_file_exceeds_64kb(tmp_path):
+    from datetime import datetime, timezone
+    from opspilot.tools.logs import MAX_TOTAL_BYTES
+
+    active = tmp_path / "app.log"
+    old_line = json.dumps(
+        {"timestamp": "2020-01-01T00:00:00+00:00", "level": "INFO", "logger": "p", "message": "X" * 200}
+    )
+    # Write > 64 KB of old lines
+    num_old = (MAX_TOTAL_BYTES // len(old_line)) + 50
+    now_iso = datetime.now(timezone.utc).isoformat()
+    newest_line = json.dumps(
+        {"timestamp": now_iso, "level": "ERROR", "logger": "p", "message": "newest_pool_timeout"}
+    )
+    active.write_text("\n".join([old_line] * num_old + [newest_line]) + "\n", encoding="utf-8")
+
+    res = analyze_log_errors(limit=10, since_minutes=5, log_path=str(active))
+    assert res.status == "ok"
+    assert res.data["total_errors"] == 1
+    assert res.data["error_groups"][0]["message"] == "newest_pool_timeout"
+
+
 def test_metrics_rejects_free_promql_and_handles_unreachable():
     bad = query_prometheus_metrics("up{job='anything'}")
     assert bad.status == "error"

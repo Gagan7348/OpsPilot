@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     groq_model: str = "llama-3.3-70b-versatile"
     groq_timeout_seconds: int = 30
     groq_max_retries: int = 2
+    groq_max_tokens: int = 2000
+    groq_reasoning_effort: str = "low"
 
     payment_service_url: str = "http://127.0.0.1:8001"
     remediation_admin_token: str = ""

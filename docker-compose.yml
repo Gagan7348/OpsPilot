@@ -72,17 +72,23 @@ services:
     environment:
       - APP_ENV=development
       - LOG_LEVEL=INFO
-      - DATABASE_URL=sqlite:///./opspilot.db
+      - DATABASE_URL=sqlite:////app/data/opspilot.db
       - GROQ_API_KEY=${GROQ_API_KEY:-}
       - PAYMENT_LOG_PATH=/var/log/payment-service/app.log
       - PROMETHEUS_URL=http://prometheus:9090
       - PAYMENT_SERVICE_URL=http://payment-service:8001
       - PAYMENT_RO_DATABASE_URL=postgresql+psycopg2://opspilot_ro:${POSTGRES_RO_PASSWORD:-opspilot_ro_pass}@postgres:5432/payments
       - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-120b}
+      - GROQ_TIMEOUT_SECONDS=${GROQ_TIMEOUT_SECONDS:-30}
+      - GROQ_MAX_RETRIES=${GROQ_MAX_RETRIES:-2}
+      - GROQ_MAX_TOKENS=${GROQ_MAX_TOKENS:-2000}
+      - GROQ_REASONING_EFFORT=${GROQ_REASONING_EFFORT:-low}
       - REMEDIATION_ADMIN_TOKEN=${REMEDIATION_ADMIN_TOKEN:-dev-remediation-token}
-      - APPROVER_TOKENS=${APPROVER_TOKENS:-dev-approver-token:operator-1}
+      - APPROVER_TOKENS=${APPROVER_TOKENS:-}
     volumes:
       - payment_logs:/var/log/payment-service:ro
+      - opspilot_data:/app/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -111,3 +117,4 @@ services:
 volumes:
   postgres_data:
   payment_logs:
+  opspilot_data:

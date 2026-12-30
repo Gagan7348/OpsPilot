@@ -26,12 +26,13 @@ def _sanitize_text(text: str) -> str:
 
 
 def _read_log_entries(log_path: str, limit: int) -> tuple[list[dict], int]:
-    """Read JSON log lines from rotated and active log files, skipping malformed lines."""
+    """Read newest JSON log lines from active and rotated log files within MAX_TOTAL_BYTES."""
     path = Path(log_path)
     if not path.exists():
         raise FileNotFoundError(f"Log file not found: {log_path}")
 
-    files = sorted(path.parent.glob(f"{path.name}.*"), reverse=True) + [path]
+    # Active file is newest, followed by rotated backups (.1, .2, ...)
+    files = [path] + sorted(path.parent.glob(f"{path.name}.*"))
     entries: list[dict] = []
     skipped = 0
     total_bytes = 0
@@ -40,30 +41,34 @@ def _read_log_entries(log_path: str, limit: int) -> tuple[list[dict], int]:
         if not file_path.is_file():
             continue
         with file_path.open("r", encoding="utf-8", errors="replace") as f:
-            for raw_line in f:
-                line = raw_line.strip()
-                if not line:
-                    continue
-                if total_bytes + len(line) > MAX_TOTAL_BYTES:
-                    break
-                try:
-                    parsed = json.loads(line)
-                    if not isinstance(parsed, dict):
-                        skipped += 1
-                        continue
-                    msg = _sanitize_text(str(parsed.get("message", "")))
-                    entries.append(
-                        {
-                            "timestamp": str(parsed.get("timestamp", "")),
-                            "level": str(parsed.get("level", "INFO")),
-                            "logger": str(parsed.get("logger", "")),
-                            "message": msg,
-                        }
-                    )
-                    total_bytes += len(msg)
-                except json.JSONDecodeError:
+            lines = f.readlines()
+        for raw_line in reversed(lines):
+            line = raw_line.strip()
+            if not line:
+                continue
+            if total_bytes + len(line) > MAX_TOTAL_BYTES:
+                break
+            try:
+                parsed = json.loads(line)
+                if not isinstance(parsed, dict):
                     skipped += 1
+                    continue
+                msg = _sanitize_text(str(parsed.get("message", "")))
+                entries.append(
+                    {
+                        "timestamp": str(parsed.get("timestamp", "")),
+                        "level": str(parsed.get("level", "INFO")),
+                        "logger": str(parsed.get("logger", "")),
+                        "message": msg,
+                    }
+                )
+                total_bytes += len(msg)
+            except json.JSONDecodeError:
+                skipped += 1
+        if total_bytes >= MAX_TOTAL_BYTES or len(entries) >= limit:
+            break
 
+    entries.reverse()
     return entries[-limit:], skipped
 
 

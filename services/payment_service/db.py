@@ -42,7 +42,28 @@ engine = create_engine(
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
 
 _conn_lock = threading.Lock()
+_all_conns: dict[int, object] = {}
 _checked_out_conns: dict[int, dict] = {}
+
+
+@event.listens_for(engine, "connect")
+def _on_connect(dbapi_conn, _conn_record) -> None:
+    with _conn_lock:
+        _all_conns[id(dbapi_conn)] = dbapi_conn
+
+
+@event.listens_for(engine, "close")
+def _on_close(dbapi_conn, _conn_record) -> None:
+    with _conn_lock:
+        _all_conns.pop(id(dbapi_conn), None)
+        _checked_out_conns.pop(id(dbapi_conn), None)
+
+
+@event.listens_for(engine, "close_detached")
+def _on_close_detached(dbapi_conn) -> None:
+    with _conn_lock:
+        _all_conns.pop(id(dbapi_conn), None)
+        _checked_out_conns.pop(id(dbapi_conn), None)
 
 
 @event.listens_for(engine, "checkout")
@@ -73,7 +94,7 @@ def _on_invalidate(dbapi_conn, _conn_record, _exception) -> None:
 
 
 def recycle_stuck_connections(max_age_seconds: float) -> int:
-    """Close checked-out connections held beyond max_age_seconds and recreate pool."""
+    """Close stuck checked-out connections, dispose pool, and close any orphaned connections."""
     now = time.monotonic()
     closed_count = 0
     with _conn_lock:
@@ -84,13 +105,24 @@ def recycle_stuck_connections(max_age_seconds: float) -> int:
         ]
         for cid in stuck_ids:
             info = _checked_out_conns.pop(cid, None)
+            _all_conns.pop(cid, None)
             if info and info["conn"] is not None:
                 try:
                     info["conn"].close()
                 except Exception:
                     pass
                 closed_count += 1
+        active_ids = set(_checked_out_conns.keys())
+        orphan_ids = [cid for cid in _all_conns if cid not in active_ids]
+        orphan_conns = [_all_conns.pop(cid) for cid in orphan_ids]
+
     engine.dispose()
+    for conn in orphan_conns:
+        try:
+            conn.close()
+            closed_count += 1
+        except Exception:
+            pass
     return closed_count
 
 

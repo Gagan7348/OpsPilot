@@ -40,12 +40,16 @@ ACTION_REGISTRY: dict[str, RemediationAction] = {
     "recycle_payment_pool": RemediationAction(
         name="recycle_payment_pool",
         version="1.0",
-        description="Recycle stale pooled PostgreSQL connections in payment-service.",
+        description=(
+            "Closes payment service database connections held beyond the age limit and recreates the pool. "
+            "Applies when evidence shows the application pool is full while the database is reachable. "
+            "Do not use if the database is unreachable or errors are unrelated to the pool."
+        ),
         endpoint_path="/admin/remediate/recycle-pool",
         param_model=EmptyParams,
         timeout_seconds=10.0,
         rollback_guidance="No data mutation performed; re-check DB health if errors persist.",
-        risks=("Brief latency spike while connections are re-established.",),
+        risks=("Long-running legitimate requests may be interrupted.",),
     ),
 }
 

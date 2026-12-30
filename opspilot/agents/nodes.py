@@ -279,6 +279,12 @@ def root_cause_analysis_node(state: InvestigationState) -> dict[str, Any]:
             "audit_events": record_agent_event(state, "root_cause_analysis", "LLM_UNAVAILABLE", {}),
         }
 
+    from opspilot.remediation.registry import ACTION_REGISTRY
+
+    actions_desc = "\n".join(
+        f"- {act.name}: {act.description} Risks: {'; '.join(act.risks) or 'None'}"
+        for act in ACTION_REGISTRY.values()
+    )
     settings = get_settings()
     prompt = (
         "You are an IT operations root cause analysis agent. Analyze the incident and evidence below.\n"
@@ -287,37 +293,108 @@ def root_cause_analysis_node(state: InvestigationState) -> dict[str, Any]:
         "alternatives (list of str), missing_evidence (list of str), "
         "recommended_action (one of: recycle_payment_pool, none, requires_human_review), "
         "insufficient_evidence (bool), summary (str).\n"
+        f"Available Remediation Actions:\n{actions_desc}\n"
         f"Incident Title: {state.get('title', '')}\n"
         f"Incident Description: {state.get('description', '')}\n"
         f"Incident Context: {json.dumps(state.get('incident_context', {}))}\n"
         f"Evidence:\n{json.dumps(bundle)}"
     )
 
-    try:
-        resp = client.chat.completions.create(
-            model=settings.groq_model,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.0,
-            max_tokens=500,
-        )
-        raw_content = resp.choices[0].message.content or ""
-        cleaned = raw_content.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
-        parsed = json.loads(cleaned)
-    except Exception as exc:
-        logger.error("Groq root cause analysis failed: %s", exc)
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "root_cause_analysis",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "root_cause": {"type": "string"},
+                    "confidence": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH"]},
+                    "cited_evidence_ids": {"type": "array", "items": {"type": "string"}},
+                    "alternatives": {"type": "array", "items": {"type": "string"}},
+                    "missing_evidence": {"type": "array", "items": {"type": "string"}},
+                    "recommended_action": {
+                        "type": "string",
+                        "enum": ["recycle_payment_pool", "none", "requires_human_review"],
+                    },
+                    "insufficient_evidence": {"type": "boolean"},
+                    "summary": {"type": "string"},
+                },
+                "required": [
+                    "root_cause",
+                    "confidence",
+                    "cited_evidence_ids",
+                    "alternatives",
+                    "missing_evidence",
+                    "recommended_action",
+                    "insufficient_evidence",
+                    "summary",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    }
+
+    parsed = None
+    last_error = "Unknown LLM error"
+    last_finish_reason = None
+
+    for attempt in range(2):
+        try:
+            resp = client.chat.completions.create(
+                model=settings.groq_model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.0,
+                max_tokens=settings.groq_max_tokens,
+                extra_body={"reasoning_effort": settings.groq_reasoning_effort},
+                response_format=response_format,
+            )
+            choice = resp.choices[0]
+            last_finish_reason = getattr(choice, "finish_reason", None)
+            raw_content = choice.message.content or ""
+            usage = getattr(resp, "usage", None)
+            logger.info(
+                "Groq RCA attempt=%d finish_reason=%s empty=%s usage=%s",
+                attempt + 1,
+                last_finish_reason,
+                not bool(raw_content.strip()),
+                {
+                    "prompt_tokens": getattr(usage, "prompt_tokens", None),
+                    "completion_tokens": getattr(usage, "completion_tokens", None),
+                    "total_tokens": getattr(usage, "total_tokens", None),
+                }
+                if usage
+                else None,
+            )
+            cleaned = raw_content.strip()
+            if not cleaned:
+                last_error = f"Empty LLM output (finish_reason={last_finish_reason})"
+                continue
+            if cleaned.startswith("```"):
+                cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            parsed = json.loads(cleaned)
+            break
+        except Exception as exc:
+            last_error = str(exc)
+            logger.error("Groq root cause analysis attempt=%d failed: %s", attempt + 1, exc)
+
+    if parsed is None:
         return {
-            "status": "INSUFFICIENT_EVIDENCE",
+            "status": "REQUIRES_HUMAN_REVIEW",
             "root_cause": "Investigation failed due to LLM error or invalid output.",
             "confidence": "LOW",
             "cited_evidence_ids": [],
             "alternatives": [],
             "missing_evidence": ["Valid LLM analysis response"],
             "recommended_action": "requires_human_review",
-            "summary": str(exc)[:300],
+            "summary": last_error[:300],
             "step_count": increment_step(state),
-            "audit_events": record_agent_event(state, "root_cause_analysis", "LLM_ERROR", {"error": str(exc)[:200]}),
+            "audit_events": record_agent_event(
+                state,
+                "root_cause_analysis",
+                "LLM_ERROR",
+                {"error": last_error[:200], "finish_reason": last_finish_reason},
+            ),
         }
 
     cited = parsed.get("cited_evidence_ids", [])
