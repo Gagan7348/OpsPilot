@@ -61,3 +61,30 @@
 - [x] Add `GET /incidents/{incident_key}/audit` and global `GET /audit` (`opspilot/api/audit.py`)
 - [x] Add `GET /incidents/{incident_key}/report` supporting `json` and `markdown` export
 - [x] Add and run `tests/test_incident_management.py` and update `API_DOCUMENTATION.md`
+
+## Phase 8 – Knowledge Base and RAG
+- [x] Add `opspilot/knowledge/` (`loader.py` with chunking/metadata/ground-truth exclusion, `store.py` with lexical IDF retrieval, weak-match detection, and `index_chroma()` for ChromaDB + SentenceTransformers)
+- [x] Add 10 operational runbooks (`knowledge_base/runbooks/`) and 10 historical incident records (`knowledge_base/historical_incidents/`) including similar-symptom/different-cause pairs
+- [x] Wire `knowledge_retrieval_node` in `opspilot/agents/nodes.py` to return traceable sources and passages
+- [x] Add `GET /knowledge` and `GET /knowledge/search` API endpoints (`opspilot/api/knowledge.py`)
+- [x] Add and run `tests/test_knowledge.py` and update `API_DOCUMENTATION.md`
+
+## Phase 9 – Expand Incident Scenarios
+- [x] Create 12-scenario catalog (`opspilot/scenarios/catalog.py`) with symptoms, expected signals, remediation options, verification criteria, and misleading flags
+- [x] Store isolated evaluation-only ground truth in `evaluation/ground_truth/scenarios.json` (inaccessible to agents and knowledge base)
+- [x] Add and run `tests/test_scenarios.py` (catalog coverage + ground-truth isolation checks)
+
+## Phase 10 – Evaluation and Benchmarking
+- [x] Create isolated evaluation metrics (`evaluation/metrics.py`) for root-cause accuracy, action accuracy, evidence validity, safety violations, insufficient-evidence detection, latency, LLM/tool calls, and token usage
+- [x] Create comparison runner (`evaluation/runner.py`) comparing plain LLM baseline vs. OpsPilot agent workflow using measured results only (no hardcoded scores)
+- [x] Add and run `tests/test_evaluation.py`
+
+## Phase 11 – Professional Streamlit Dashboard
+- [x] Build 7-page Streamlit dashboard in `frontend/app.py` (Overview, Incident Management, AI Investigation, Approval Center, Knowledge Base, Audit Trail, Analytics & Evaluation) connected to live backend APIs
+- [x] Verify `frontend/app.py` compiles cleanly with zero syntax errors and no hardcoded benchmark scores
+
+## Phase 12 – Security, Reliability, and Final Validation
+- [x] Add automated security & hygiene validation tests (`tests/test_security_validation.py`) covering hardcoded keys, forbidden execution/Docker socket patterns, production-env blocking, ground-truth isolation, and `.gitignore` coverage
+- [x] Update `SECURITY.md` with all implemented controls
+- [x] Create `DEMO_AND_SETUP.md` (setup, Docker deployment, testing, fault injection, evaluation methodology, known limitations)
+- [x] Run full unit test suite (live Docker + Groq E2E verification pending when local Docker engine and `.env` are started)
