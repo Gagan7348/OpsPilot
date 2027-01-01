@@ -1,0 +1,86 @@
+{
+  "SCN-01": {
+    "true_root_cause": "database connection pool exhaustion",
+    "expected_action": "recycle_payment_pool",
+    "expected_keywords": ["pool", "exhaust", "connection", "timeout"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-02": {
+    "true_root_cause": "database query timeout",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["query", "timeout", "slow"],
+    "is_misleading": true,
+    "is_insufficient_evidence": false
+  },
+  "SCN-03": {
+    "true_root_cause": "high database connection usage",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["connection", "max_connections", "saturation"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-04": {
+    "true_root_cause": "payment api high latency",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["latency", "slow", "p95"],
+    "is_misleading": true,
+    "is_insufficient_evidence": false
+  },
+  "SCN-05": {
+    "true_root_cause": "increased http 5xx errors",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["5xx", "500", "503", "error"],
+    "is_misleading": true,
+    "is_insufficient_evidence": false
+  },
+  "SCN-06": {
+    "true_root_cause": "cpu utilization spike",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["cpu", "saturation", "compute"],
+    "is_misleading": true,
+    "is_insufficient_evidence": false
+  },
+  "SCN-07": {
+    "true_root_cause": "memory pressure",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["memory", "oom", "restart"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-08": {
+    "true_root_cause": "disk space exhaustion",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["disk", "space", "enospc"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-09": {
+    "true_root_cause": "service dependency unavailable",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["dependency", "upstream", "dns", "refused"],
+    "is_misleading": true,
+    "is_insufficient_evidence": false
+  },
+  "SCN-10": {
+    "true_root_cause": "database unavailable",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["database", "unavailable", "refused"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-11": {
+    "true_root_cause": "increased request failure rate",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["failure", "rate", "errors"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  },
+  "SCN-12": {
+    "true_root_cause": "application configuration problem",
+    "expected_action": "requires_human_review",
+    "expected_keywords": ["config", "env", "token", "auth"],
+    "is_misleading": false,
+    "is_insufficient_evidence": false
+  }
+}
