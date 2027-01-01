@@ -7,6 +7,7 @@ from typing import Any
 from opspilot.agents.audit import increment_step, record_agent_event
 from opspilot.agents.state import ALLOWED_ACTIONS, InvestigationState, MAX_INVESTIGATION_STEPS
 from opspilot.core.config import get_settings
+from opspilot.knowledge.store import get_knowledge_base
 from opspilot.llm.groq_client import get_groq_client
 from opspilot.tools.database import check_db_diagnostics
 from opspilot.tools.health import check_service_health
@@ -231,16 +232,26 @@ def database_diagnostic_node(state: InvestigationState) -> dict[str, Any]:
 
 
 def knowledge_retrieval_node(state: InvestigationState) -> dict[str, Any]:
-    """Placeholder runbook retrieval node (backed by ChromaDB RAG in Phase 8)."""
+    """Retrieve relevant runbooks and historical incidents with source references."""
+    query = f"{state.get('title', '')} {state.get('description', '')}".strip()
+    retrieval = get_knowledge_base().retrieve(query=query, top_k=3)
+    sources = [r["source_path"] for r in retrieval["results"]]
     findings = {
-        "status": "not_configured",
-        "sources": [],
-        "note": "Vector knowledge base (ChromaDB/RAG) is scheduled for Phase 8.",
+        "status": "ok" if not retrieval["weak_match"] else "weak_match",
+        "backend": retrieval["backend"],
+        "weak_match": retrieval["weak_match"],
+        "sources": sources,
+        "passages": retrieval["results"],
     }
     return {
         "knowledge_findings": findings,
         "step_count": increment_step(state),
-        "audit_events": record_agent_event(state, "knowledge_retrieval", "KNOWLEDGE_LOOKUP", findings),
+        "audit_events": record_agent_event(
+            state,
+            "knowledge_retrieval",
+            "KNOWLEDGE_LOOKUP",
+            {"status": findings["status"], "sources": sources, "weak_match": retrieval["weak_match"]},
+        ),
     }
 
 

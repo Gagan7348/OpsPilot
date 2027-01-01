@@ -57,3 +57,11 @@ Export an incident summary report. Query param: `format` (`json` or `markdown`).
 
 ### `GET /audit`
 Query the global audit trail. Optional query params: `event_type`, `actor`, `incident_key`, `limit` (1–200, default `50`), `offset` (default `0`).
+
+## Knowledge Base & RAG
+
+### `GET /knowledge`
+List operational runbooks and historical incident records. Optional query param: `doc_type` (`runbook` or `historical_incident`).
+
+### `GET /knowledge/search`
+Search the knowledge base with provenance metadata and weak-match signaling. Query params: `q`, `top_k` (1–10, default `3`), optional `doc_type`.

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from opspilot.api.audit import router as audit_router
 from opspilot.api.health import router as health_router
 from opspilot.api.incidents import router as incidents_router
+from opspilot.api.knowledge import router as knowledge_router
 from opspilot.core.config import get_settings
 from opspilot.core.logging import configure_logging
 from opspilot.db.session import init_db
@@ -32,3 +33,4 @@ app = FastAPI(
 app.include_router(health_router)
 app.include_router(incidents_router)
 app.include_router(audit_router)
+app.include_router(knowledge_router)
